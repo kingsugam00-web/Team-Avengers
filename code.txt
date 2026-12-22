@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoGrid GMS — AI Garbage Scanner & Recyclability Checker</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg-deep: #053b2d;
+      --bg-mid: #047857;
+      --card: rgba(255, 255, 255, 0.94);
+      --card-glass: rgba(255, 255, 255, 0.88);
+      --text: #0f172a;
+      --muted: #475569;
+      --border: rgba(6, 78, 59, 0.16);
+      --emerald: #059669;
+      --blue: #2563eb;
+      --red: #dc2626;
+      --shadow: 0 20px 45px -14px rgba(2, 44, 34, 0.45);
+    }
+    [hidden] { display: none !important; }
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      background-color: #064e3b;
+      background-image:
+        radial-gradient(circle at 14% 10%, rgba(110, 231, 183, 0.34), transparent 36%),
+        radial-gradient(circle at 86% 14%, rgba(52, 211, 153, 0.28), transparent 40%),
+        radial-gradient(circle at 52% 95%, rgba(16, 185, 129, 0.26), transparent 48%),
+        conic-gradient(from 210deg at 75% 20%, rgba(167, 243, 208, 0.12), transparent 120deg, rgba(6, 95, 70, 0.35) 260deg, transparent 360deg),
+        linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+        linear-gradient(150deg, #022c22 0%, #064e3b 42%, #047857 78%, #059669 100%);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px, 100% 100%;
+      background-attachment: fixed;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: -15%;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(420px 260px at 18% 28%, rgba(52, 211, 153, 0.16), transparent 70%),
+        radial-gradient(480px 300px at 82% 72%, rgba(110, 231, 183, 0.14), transparent 72%);
+      animation: ambientDrift 14s ease-in-out infinite alternate;
+    }
+    @keyframes ambientDrift {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(-2%, 2.5%, 0) scale(1.04); }
+    }
+
+    header, main, .toast { position: relative; z-index: 1; }
+
+    header {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(167, 243, 208, 0.65);
+      box-shadow: 0 8px 28px rgba(2, 44, 34, 0.25);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .nav {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+      color: var(--bg-deep);
+    }
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #34d399, #059669);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+    }
+    .tabs, .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input, textarea { font: inherit; }
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn:hover { background: #ecfdf5; border-color: #34d399; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.12); }
+    .btn:active { transform: scale(0.98); }
+    .btn.active { background: #d1fae5; border-color: var(--emerald); color: var(--bg-deep); }
+    .btn.primary {
+      background: linear-gradient(135deg, #10b981, #047857);
+      border-color: #047857;
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.38);
+    }
+    .btn.primary:hover { background: linear-gradient(135deg, #34d399, #059669); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    select {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+
+    main {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 22px 18px 44px;
+      display: grid;
+      gap: 18px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px; align-items: start; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+    .card h2, .card h3 { margin: 0 0 10px; font-size: 16.5px; color: var(--bg-deep); }
+    .muted { color: var(--muted); font-size: 12.5px; }
+
+    .scanner-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: radial-gradient(circle at center, #065f46 0%, #022c22 100%);
+      border: 2px solid rgba(52, 211, 153, 0.45);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #a7f3d0;
+      box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.5), 0 10px 24px rgba(2, 44, 34, 0.25);
+    }
+    .scanner-wrap video,
+    .scanner-wrap canvas.preview,
+    .scanner-wrap canvas.overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .scanner-wrap video { z-index: 1; }
+    .scanner-wrap canvas.preview { z-index: 2; }
+    .scanner-wrap canvas.overlay { z-index: 3; pointer-events: none; }
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0; height: 3px;
+      background: #34d399;
+      box-shadow: 0 0 16px #34d399, 0 0 6px #fff;
+      z-index: 4;
+      animation: sweep 1.1s ease-in-out infinite;
+    }
+    @keyframes sweep { 0%, 100% { top: 8%; } 50% { top: 90%; } }
+
+    .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+    .actions .span-2 { grid-column: span 2; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .meter { height: 9px; background: #d1fae5; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+    .meter > div {
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #047857);
+      transition: width 0.25s ease;
+    }
+
+    .result {
+      margin-top: 14px;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .result.organic { border-color: var(--emerald); background: #ecfdf5; }
+    .result.recyclable { border-color: var(--blue); background: #eff6ff; }
+    .result.hazardous { border-color: var(--red); background: #fef2f2; }
+    .result.general { border-color: #64748b; background: #f8fafc; }
+
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-block;
+      white-space: nowrap;
+    }
+    .pill.yes { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .pill.conditional { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .pill.no { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .pill.cat { background: #e2e8f0; color: #0f172a; }
+    .pill.pending { background: #fef3c7; color: #92400e; }
+    .pill.cleared { background: #dcfce7; color: #166534; }
+
+    .checks { display: grid; gap: 7px; margin-top: 12px; font-size: 13px; }
+    .checks label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--card-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      border-radius: 16px;
+      padding: 14px 16px;
+      box-shadow: 0 12px 30px -12px rgba(2, 44, 34, 0.36);
+    }
+    .kpi .val { font-size: 21px; font-weight: 800; margin-top: 4px; color: var(--bg-deep); }
+
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 650px; }
+    th, td { text-align: left; padding: 9px 7px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+    th { background: #ecfdf5; font-weight: 700; color: var(--bg-deep); }
+    tbody tr:hover { background: rgba(209, 250, 229, 0.35); }
+
+    .field { display: grid; gap: 4px; font-size: 13px; margin-bottom: 10px; }
+    .field input, .field textarea {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: #fff;
+    }
+    .field input:focus, .field textarea:focus, select:focus {
+      outline: 2px solid rgba(16, 185, 129, 0.4);
+      border-color: var(--emerald);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #022c22;
+      color: #ecfdf5;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      z-index: 50;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <div class="brand"><span class="brand-dot"></span>EcoGrid GMS</div>
+      <div class="tabs">
+        <button class="btn active" data-role="citizen" type="button">Citizen</button>
+        <button class="btn" data-role="collector" type="button">Collector</button>
+        <button class="btn" data-role="admin" type="button">Admin</button>
+      </div>
+      <div class="controls">
+        <select id="municipalitySelect" aria-label="Municipality rules">
+          <option value="madhesh_godar">Godar / Ganeshman Charnath (Madhesh)</option>
+          <option value="metro_standard">Metro Standard</option>
+          <option value="strict_curbside">Strict Curbside (No Soft Plastics)</option>
+          <option value="compost_hub">Compost-Forward Hub</option>
+        </select>
+        <button class="btn" id="voiceBtn" type="button">Voice: ON</button>
+        <button class="btn" id="syncBtn" type="button">Sync (<span id="queueCount">0</span>)</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis">
+      <div class="kpi"><div class="muted">Total Scanned Items</div><div class="val" id="kpiScans">0</div></div>
+      <div class="kpi"><div class="muted">Recyclable Items</div><div class="val" id="kpiRecyclable" style="color:#059669;">0</div></div>
+      <div class="kpi"><div class="muted">Est. CO₂ Saved</div><div class="val" id="kpiCo2">0.00 kg</div></div>
+      <div class="kpi"><div class="muted">AI Engine Status</div><div class="val" id="kpiEngine" style="font-size:13.5px;">Loading models...</div></div>
+    </section>
+
+    <section id="view-citizen" class="grid-2">
+      <div class="card">
+        <h2>AI Garbage Scanner</h2>
+        <div class="scanner-wrap" id="scannerWrap">
+          <span id="placeholder">Start Camera or Upload Photo to Scan</span>
+          <video id="video" autoplay playsinline muted hidden></video>
+          <canvas id="previewCanvas" class="preview" hidden></canvas>
+          <canvas id="overlayCanvas" class="overlay"></canvas>
+          <div class="scan-line" id="scanLine" hidden></div>
+        </div>
+
+        <div class="actions">
+          <button class="btn" id="camBtn" type="button">Start Camera</button>
+          <label class="btn" for="fileInput" style="text-align:center;">Upload Photo</label>
+          <input type="file" id="fileInput" accept="image/*" hidden />
+          <button class="btn" id="multiToggleBtn" type="button">Multi-Box: ON</button>
+          <button class="btn primary span-2" id="scanBtn" type="button">Scan Garbage</button>
+        </div>
+
+        <div class="checks">
+          <label><input type="checkbox" id="chkIgnorePerson" checked /> Ignore people in frame (focus on waste)</label>
+          <label><input type="checkbox" id="chkResidue" /> Food / liquid residue present (blocks recycling)</label>
+          <label><input type="checkbox" id="chkMixed" /> Mixed materials / unseparated cap</label>
+        </div>
+
+        <div id="resultCard" class="result" hidden>
+          <div class="row" style="justify-content:space-between;">
+            <span class="pill" id="resRecyclePill"></span>
+            <span class="pill cat" id="resBinPill"></span>
+            <span class="muted" id="resMeta"></span>
+          </div>
+          <h3 id="resTitle" style="margin:10px 0 4px;"></h3>
+          <div class="meter"><div id="confBar" style="width:0%;"></div></div>
+          <p class="muted" id="resTip" style="color:#1e293b;margin:0 0 10px;"></p>
+          <div class="row">
+            <span class="muted">Wrong guess? Fix:</span>
+            <button class="btn" type="button" data-override="recyclable">Recyclable</button>
+            <button class="btn" type="button" data-override="organic">Compost</button>
+            <button class="btn" type="button" data-override="hazardous">E-Waste</button>
+            <button class="btn" type="button" data-override="general">Residual</button>
+          </div>
+        </div>
+
+        <h3 style="margin-top:20px;">Geo-Tagged Dumping / Overflow Report</h3>
+        <form id="reportForm">
+          <div class="field">
+            <label for="repType">Issue Type</label>
+            <input id="repType" value="Overflowing Bin / Illegal Dumping" required />
+          </div>
+          <div class="field">
+            <label for="repNotes">Notes</label>
+            <textarea id="repNotes" rows="2" placeholder="Describe waste type, bin ID, or hazard..."></textarea>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <button class="btn" type="button" id="gpsBtn">Attach GPS</button>
+            <span class="muted" id="gpsLabel">Location: not attached</span>
+          </div>
+          <button class="btn primary" type="submit">Queue Report</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2 style="margin:0;">Scanned Garbage List (<span id="scanListCount">0</span>)</h2>
+          <div class="row">
+            <select id="recycleFilter" aria-label="Filter by recyclability">
+              <option value="all">All Items</option>
+              <option value="yes">Recyclable: YES</option>
+              <option value="conditional">Compost / Conditional</option>
+              <option value="no">Recyclable: NO</option>
+            </select>
+            <button class="btn" type="button" id="clearScansBtn" style="padding:5px 10px;font-size:12px;">Clear List</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:68px;">ID</th>
+                <th>Item &amp; Time</th>
+                <th>Category / Bin</th>
+                <th style="width:136px;">Recyclable?</th>
+                <th style="width:60px;">Conf.</th>
+                <th style="width:72px;">CO₂</th>
+                <th style="width:40px;"></th>
+              </tr>
+            </thead>
+            <tbody id="scanTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-collector" class="card" hidden>
+      <h2>Collector Route &amp; Verification Queue</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Location / Item</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="collectorTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-admin" class="card" hidden>
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">Admin Analytics &amp; Dataset Audit</h2>
+          <p class="muted" style="margin:4px 0 0;">Export JSON scan logs and recyclability decisions.</p>
+        </div>
+        <button class="btn" id="exportJsonBtn" type="button">Export JSON</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Item</th><th>Category</th><th>Recyclable?</th><th>Source</th><th>Rule</th></tr></thead>
+          <tbody id="adminTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <canvas id="workCanvas" hidden></canvas>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tensorflow/4.22.0/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <script>
+    const STORAGE_KEY = 'ecogrid_gms_v6';
+    const RULES = {
+      madhesh_godar: { label: 'Godar / Madhesh', organic: 'Green Compost', recyclable: 'Blue Recyclable', hazardous: 'Red E-Waste', general: 'Black Residual', allowSoftPlastic: false },
+      metro_standard: { label: 'Metro Standard', organic: 'Organic Bin', recyclable: 'Recycling Bin', hazardous: 'Hazardous Drop', general: 'Landfill Bin', allowSoftPlastic: true },
+      strict_curbside: { label: 'Strict Curbside', organic: 'Compost', recyclable: 'Rigid Recyclable', hazardous: 'Drop-Off Only', general: 'Landfill', allowSoftPlastic: false },
+      compost_hub: { label: 'Compost-Forward', organic: 'Compost + Fiber', recyclable: 'Recyclables', hazardous: 'Hazardous', general: 'Residual', allowSoftPlastic: true }
+    };
+
+    const state = loadState();
+    let cocoModel = null;
+    let mobileNetModel = null;
+    let stream = null;
+    let multiBox = true;
+    let voiceEnabled = true;
+    let currentGps = null;
+    let lastScan = null;
+    let currentBitmap = null;
+    let isScanning = false;
+
+    function defaultState() {
+      return {
+        scans: [],
+        nextSeq: 1,
+        reports: [{ id: 'R-101', label: 'Godar Chowk Bin #4 (Overflow)', status: 'pending', coords: '26.86, 85.94' }],
+        queue: [],
+        co2: 0
+      };
+    }
+
+    function loadState() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        const merged = { ...defaultState(), ...parsed };
+        if (!merged.nextSeq || merged.nextSeq < merged.scans.length + 1) merged.nextSeq = merged.scans.length + 1;
+        return merged;
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      renderAll();
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.hidden = false;
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.hidden = true; }, 2400);
+    }
+
+    function speak(text) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch {}
+    }
+
+    function getCoverTransform(srcW, srcH, dstW, dstH) {
+      const scale = Math.max(dstW / srcW, dstH / srcH);
+      const offsetX = (dstW - srcW * scale) / 2;
+      const offsetY = (dstH - srcH * scale) / 2;
+      return { scale, offsetX, offsetY };
+    }
+
+    function clearOverlay() {
+      const ov = document.getElementById('overlayCanvas');
+      const wrap = document.getElementById('scannerWrap');
+      ov.width = wrap.clientWidth || 640;
+      ov.height = wrap.clientHeight || 400;
+      ov.getContext('2d').clearRect(0, 0, ov.width, ov.height);
+    }
+
+    function drawBoxes(records, srcW, srcH) {
+      const ov = document.getElementById('overlayCanvas');
+      const wrap = document.getElementById('scannerWrap');
+      ov.width = wrap.clientWidth || 640;
+      ov.height = wrap.clientHeight || 400;
+      const ctx = ov.getContext('2d');
+      ctx.clearRect(0, 0, ov.width, ov.height);
+      if (!multiBox || !records.length) return;
+
+      const { scale, offsetX, offsetY } = getCoverTransform(srcW, srcH, ov.width, ov.height);
+
+      records.forEach((rec) => {
+        const [bx, by, bw, bh] = rec.bbox || [srcW * 0.2, srcH * 0.16, srcW * 0.6, srcH * 0.68];
+        const x = bx * scale + offsetX;
+        const y = by * scale + offsetY;
+        const w = bw * scale;
+        const h = bh * scale;
+        const color = rec.recycleStatus === 'yes' ? '#10b981' : rec.recycleStatus === 'conditional' ? '#f59e0b' : '#ef4444';
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, w, h);
+
+        const tag = `${rec.item} • ${rec.recycleText} (${Math.round(rec.confidence * 100)}%)`;
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        const tw = Math.min(Math.max(120, ov.width - x - 4), ctx.measureText(tag).width + 12);
+        const ly = y > 24 ? y - 22 : y;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, ly, tw, 22);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(tag, x + 6, ly + 15, tw - 10);
+      });
+    }
+
+    function mapLabelToCategory(rawLabel) {
+      const l = rawLabel.toLowerCase();
+      if (/battery|cell phone|phone|laptop|keyboard|mouse|remote|tv|monitor|microwave|oven|toaster|hair dryer|bulb|lamp|syringe|charger|cable|electronic/.test(l)) return 'hazardous';
+      if (/banana|apple|orange|broccoli|carrot|hot dog|pizza|donut|cake|sandwich|food|leaf|plant|potted plant|fruit|vegetable|peel|bread|salad|organic/.test(l)) return 'organic';
+      if (/bottle|wine glass|cup|bowl|can|tin|jar|mug|box|carton|paper|cardboard|envelope|newspaper|magazine|book|aluminum|glass|plastic|bucket|jug|plate|vase|scissors|fork|knife|spoon/.test(l)) return 'recyclable';
+      return 'general';
+    }
+
+    function evaluateRecyclability(label, category, rule, residue, mixed) {
+      const l = label.toLowerCase();
+      if (category === 'hazardous') {
+        return { status: 'no', text: 'NO (E-Waste)', reason: 'Electronics/hazardous waste must go to certified e-waste drop-off.' };
+      }
+      if (category === 'organic') {
+        return { status: 'conditional', text: 'COMPOSTABLE', reason: 'Organic matter is compostable, not dry-recyclable.' };
+      }
+      if (residue || mixed) {
+        return { status: 'no', text: 'NO (Dirty/Mixed)', reason: 'Rinse food/liquid residue and separate mixed parts before recycling.' };
+      }
+      if (/bag|film|wrapper|sachet|pouch|packet|handbag|backpack/.test(l) && !rule.allowSoftPlastic) {
+        return { status: 'conditional', text: 'CONDITIONAL', reason: 'Soft plastics/films are restricted under this municipality rule.' };
+      }
+      if (category === 'recyclable') {
+        return { status: 'yes', text: 'YES (Recyclable)', reason: 'Clean recyclable item; place in the dry recycling bin.' };
+      }
+      return { status: 'no', text: 'NO (Residual)', reason: 'Not classified as standard recyclable — use the Fix buttons below if needed.' };
+    }
+
+    function heuristicClassify(canvas) {
+      const ctx = canvas.getContext('2d');
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let i = 0; i < data.length; i += 16) {
+        r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+      }
+      r /= n; g /= n; b /= n;
+      if (g > r * 1.15 && g > b * 1.1) return [{ label: 'Organic / Leaf Waste', confidence: 0.65, bbox: null, source: 'Heuristic' }];
+      if (b > r * 1.12 && b > g * 1.05) return [{ label: 'Plastic Bottle', confidence: 0.62, bbox: null, source: 'Heuristic' }];
+      return [{ label: 'Household Waste Item', confidence: 0.45, bbox: null, source: 'Heuristic' }];
+    }
+
+    async function initModels() {
+      const el = document.getElementById('kpiEngine');
+      try {
+        if (window.cocoSsd) {
+          cocoModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        }
+      } catch {}
+      try {
+        if (window.mobilenet) {
+          mobileNetModel = await mobilenet.load({ version: 2, alpha: 0.5 });
+        }
+      } catch {}
+
+      if (cocoModel && mobileNetModel) el.textContent = 'COCO-SSD + MobileNet v2';
+      else if (cocoModel) el.textContent = 'COCO-SSD (Ready)';
+      else if (mobileNetModel) el.textContent = 'MobileNet v2 (Ready)';
+      else el.textContent = 'Offline Heuristic';
+    }
+
+    function buildRecord(det, rule, residue, mixed, timeStr) {
+      const category = mapLabelToCategory(det.label);
+      const recycle = evaluateRecyclability(det.label, category, rule, residue, mixed);
+      const co2 = recycle.status === 'yes' ? 0.45 : category === 'organic' ? 0.25 : 0.08;
+      return {
+        id: 'S-' + String(state.nextSeq++).padStart(3, '0'),
+        time: timeStr,
+        item: det.label,
+        category,
+        bin: rule[category],
+        recycleStatus: recycle.status,
+        recycleText: recycle.text,
+        recycleReason: recycle.reason,
+        confidence: det.confidence,
+        co2,
+        rule: rule.label,
+        source: det.source,
+        bbox: det.bbox
+      };
+    }
+
+    async function runScan() {
+      if (isScanning) return;
+      const video = document.getElementById('video');
+      const hasLiveCamera = Boolean(stream && video.readyState >= 2 && video.videoWidth > 0);
+      const hasPhoto = Boolean(currentBitmap);
+
+      if (!hasLiveCamera && !hasPhoto) {
+        toast('Start Camera or Upload a Photo first');
+        return;
+      }
+
+      isScanning = true;
+      const scanLine = document.getElementById('scanLine');
+      const scanBtn = document.getElementById('scanBtn');
+      scanBtn.disabled = true;
+      scanLine.hidden = false;
+
+      const sourceEl = hasLiveCamera ? video : currentBitmap;
+      const srcW = hasLiveCamera ? video.videoWidth : currentBitmap.width;
+      const srcH = hasLiveCamera ? video.videoHeight : currentBitmap.height;
+      const ignorePerson = document.getElementById('chkIgnorePerson').checked;
+
+      let detections = [];
+
+      if (cocoModel) {
+        try {
+          const found = await cocoModel.detect(sourceEl, 8, 0.35);
+          detections = found
+            .filter(d => !ignorePerson || d.class.toLowerCase() !== 'person')
+            .map(d => ({
+              label: d.class,
+              confidence: d.score,
+              bbox: d.bbox,
+              source: 'COCO-SSD'
+            }));
+        } catch {}
+      }
+
+      if (!detections.length && mobileNetModel) {
+        try {
+          const work = document.getElementById('workCanvas');
+          work.width = 224;
+          work.height = 224;
+          const size = Math.min(srcW, srcH);
+          work.getContext('2d').drawImage(sourceEl, (srcW - size) / 2, (srcH - size) / 2, size, size, 0, 0, 224, 224);
+          const raw = await mobileNetModel.classify(work, 3);
+          detections = raw
+            .filter(p => p.probability >= 0.2)
+            .map(p => ({
+              label: p.className.split(',')[0].trim(),
+              confidence: p.probability,
+              bbox: [srcW * 0.2, srcH * 0.16, srcW * 0.6, srcH * 0.68],
+              source: 'MobileNet v2'
+            }));
+        } catch {}
+      }
+
+      if (!detections.length) {
+        const work = document.getElementById('workCanvas');
+        work.width = 160;
+        work.height = 160;
+        work.getContext('2d').drawImage(sourceEl, 0, 0, 160, 160);
+        detections = heuristicClassify(work);
+      }
+
+      scanLine.hidden = true;
+      scanBtn.disabled = false;
+      isScanning = false;
+
+      const residue = document.getElementById('chkResidue').checked;
+      const mixed = document.getElementById('chkMixed').checked;
+      const rule = RULES[document.getElementById('municipalitySelect').value];
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      const chosen = multiBox ? detections.slice(0, 6) : detections.slice(0, 1);
+      const records = chosen.map(d => buildRecord(d, rule, residue, mixed, nowTime));
+
+      lastScan = records[0];
+      state.scans.unshift(...records);
+      records.forEach(r => {
+        state.queue.push({ kind: 'scan', record: r });
+        state.co2 += r.co2;
+      });
+      saveState();
+
+      drawBoxes(records, srcW, srcH);
+      renderResult(lastScan);
+      speak(`${lastScan.item}. ${lastScan.recycleText}.`);
+      toast(`Detected ${records.length} item(s) via ${records[0].source}`);
+    }
+
+    function renderResult(rec) {
+      const card = document.getElementById('resultCard');
+      card.hidden = false;
+      card.className = `result ${rec.category}`;
+      const rp = document.getElementById('resRecyclePill');
+      rp.textContent = rec.recycleText;
+      rp.className = `pill ${rec.recycleStatus}`;
+      document.getElementById('resBinPill').textContent = rec.bin;
+      document.getElementById('resMeta').textContent = `${rec.source} • ${Math.round(rec.confidence * 100)}%`;
+      document.getElementById('resTitle').textContent = rec.item;
+      document.getElementById('confBar').style.width = `${Math.round(rec.confidence * 100)}%`;
+      document.getElementById('resTip').textContent = rec.recycleReason;
+    }
+
+    function renderAll() {
+      const filter = document.getElementById('recycleFilter').value;
+      const recCount = state.scans.filter(s => s.recycleStatus === 'yes').length;
+
+      document.getElementById('kpiScans').textContent = state.scans.length;
+      document.getElementById('kpiRecyclable').textContent = recCount;
+      document.getElementById('kpiCo2').textContent = `${state.co2.toFixed(2)} kg`;
+      document.getElementById('queueCount').textContent = state.queue.length;
+      document.getElementById('scanListCount').textContent = state.scans.length;
+
+      const list = filter === 'all' ? state.scans : state.scans.filter(s => s.recycleStatus === filter);
+      document.getElementById('scanTableBody').innerHTML = list.map((s) => {
+        const idx = state.scans.indexOf(s);
+        return `
+          <tr>
+            <td class="muted">${s.id}</td>
+            <td><strong>${s.item}</strong><div class="muted">${s.time}</div></td>
+            <td><span class="pill cat">${s.category}</span><div class="muted">${s.bin}</div></td>
+            <td><span class="pill ${s.recycleStatus}" title="${s.recycleReason}">${s.recycleText}</span></td>
+            <td>${Math.round(s.confidence * 100)}%</td>
+            <td>+${(s.co2 ?? 0.08).toFixed(2)} kg</td>
+            <td><button class="btn" type="button" data-del="${idx}" style="padding:2px 7px;font-size:11px;">✕</button></td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="7" class="muted" style="text-align:center;padding:14px;">No scanned items yet.</td></tr>';
+
+      document.getElementById('collectorTableBody').innerHTML = state.reports.map(r => `
+        <tr>
+          <td>${r.id}</td>
+          <td>${r.label} <span class="muted">(${r.coords})</span></td>
+          <td><span class="pill ${r.status}">${r.status}</span></td>
+          <td><button class="btn" data-clear="${r.id}">${r.status === 'cleared' ? 'Cleared' : 'Mark Cleared'}</button></td>
+        </tr>
+      `).join('');
+
+      document.getElementById('adminTableBody').innerHTML = state.scans.slice(0, 30).map(s =>
+        `<tr><td>${s.time}</td><td>${s.item}</td><td>${s.category}</td><td><span class="pill ${s.recycleStatus}">${s.recycleText}</span></td><td>${s.source || 'AI'}</td><td>${s.rule}</td></tr>`
+      ).join('') || '<tr><td colspan="6" class="muted">No audit records</td></tr>';
+    }
+
+    document.querySelectorAll('[data-role]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const role = btn.dataset.role;
+        document.querySelectorAll('[data-role]').forEach(b => b.classList.toggle('active', b === btn));
+        ['citizen', 'collector', 'admin'].forEach(v => { document.getElementById(`view-${v}`).hidden = v !== role; });
+      });
+    });
+
+    document.getElementById('camBtn').addEventListener('click', async () => {
+      const video = document.getElementById('video');
+      const preview = document.getElementById('previewCanvas');
+      const camBtn = document.getElementById('camBtn');
+
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+        video.srcObject = null;
+        video.hidden = true;
+        clearOverlay();
+        document.getElementById('placeholder').hidden = Boolean(currentBitmap);
+        camBtn.textContent = 'Start Camera';
+        return;
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        video.srcObject = stream;
+        await video.play();
+        currentBitmap = null;
+        preview.hidden = true;
+        clearOverlay();
+        video.hidden = false;
+        document.getElementById('placeholder').hidden = true;
+        camBtn.textContent = 'Stop Camera';
+      } catch {
+        toast('Camera unavailable — use Upload Photo');
+      }
+    });
+
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+        document.getElementById('video').hidden = true;
+        document.getElementById('camBtn').textContent = 'Start Camera';
+      }
+      currentBitmap = await createImageBitmap(file);
+      const preview = document.getElementById('previewCanvas');
+      const wrap = document.getElementById('scannerWrap');
+      preview.width = wrap.clientWidth || 640;
+      preview.height = wrap.clientHeight || 400;
+      const { scale, offsetX, offsetY } = getCoverTransform(currentBitmap.width, currentBitmap.height, preview.width, preview.height);
+      const ctx = preview.getContext('2d');
+      ctx.clearRect(0, 0, preview.width, preview.height);
+      ctx.drawImage(currentBitmap, offsetX, offsetY, currentBitmap.width * scale, currentBitmap.height * scale);
+      preview.hidden = false;
+      document.getElementById('placeholder').hidden = true;
+      clearOverlay();
+      toast(`Loaded ${file.name} — click Scan Garbage`);
+    });
+
+    document.getElementById('multiToggleBtn').addEventListener('click', (e) => {
+      multiBox = !multiBox;
+      e.target.textContent = `Multi-Box: ${multiBox ? 'ON' : 'OFF'}`;
+      if (!multiBox) clearOverlay();
+    });
+
+    document.getElementById('voiceBtn').addEventListener('click', (e) => {
+      voiceEnabled = !voiceEnabled;
+      e.target.textContent = `Voice: ${voiceEnabled ? 'ON' : 'OFF'}`;
+    });
+
+    document.getElementById('resultCard').addEventListener('click', (e) => {
+      const cat = e.target.dataset.override;
+      if (!cat || !lastScan) return;
+      const rule = RULES[document.getElementById('municipalitySelect').value];
+      const residue = document.getElementById('chkResidue').checked;
+      const mixed = document.getElementById('chkMixed').checked;
+      const recycle = evaluateRecyclability(lastScan.item, cat, rule, residue, mixed);
+      state.co2 = Math.max(0, state.co2 - (lastScan.co2 || 0));
+      lastScan.category = cat;
+      lastScan.bin = rule[cat];
+      lastScan.recycleStatus = recycle.status;
+      lastScan.recycleText = recycle.text;
+      lastScan.recycleReason = recycle.reason;
+      lastScan.co2 = recycle.status === 'yes' ? 0.45 : cat === 'organic' ? 0.25 : 0.08;
+      state.co2 += lastScan.co2;
+      saveState();
+      renderResult(lastScan);
+      toast(`Updated to ${recycle.text}`);
+    });
+
+    document.getElementById('recycleFilter').addEventListener('change', renderAll);
+    document.getElementById('scanBtn').addEventListener('click', runScan);
+
+    document.getElementById('scanTableBody').addEventListener('click', (e) => {
+      const idx = e.target.dataset.del;
+      if (idx === undefined) return;
+      const removed = state.scans.splice(Number(idx), 1)[0];
+      if (removed) { state.co2 = Math.max(0, state.co2 - (removed.co2 || 0)); saveState(); }
+    });
+
+    document.getElementById('clearScansBtn').addEventListener('click', () => {
+      state.scans = [];
+      state.nextSeq = 1;
+      state.co2 = 0;
+      clearOverlay();
+      saveState();
+      toast('List cleared');
+    });
+
+    document.getElementById('gpsBtn').addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('GPS unavailable');
+      navigator.geolocation.getCurrentPosition(
+        p => {
+          currentGps = `${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}`;
+          document.getElementById('gpsLabel').textContent = `GPS: ${currentGps}`;
+        },
+        () => toast('GPS permission denied')
+      );
+    });
+
+    document.getElementById('reportForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rep = {
+        id: `R-${Math.floor(200 + Math.random() * 800)}`,
+        label: `${document.getElementById('repType').value.trim()} ${document.getElementById('repNotes').value.trim()}`.trim(),
+        status: 'pending',
+        coords: currentGps || 'Godar, Madhesh'
+      };
+      state.reports.unshift(rep);
+      state.queue.push({ kind: 'report', rep });
+      saveState();
+      document.getElementById('repNotes').value = '';
+      currentGps = null;
+      document.getElementById('gpsLabel').textContent = 'Location: not attached';
+      toast(`Queued ${rep.id}`);
+    });
+
+    document.getElementById('collectorTableBody').addEventListener('click', (e) => {
+      const rep = state.reports.find(r => r.id === e.target.dataset.clear);
+      if (rep) { rep.status = 'cleared'; saveState(); toast(`${rep.id} cleared`); }
+    });
+
+    document.getElementById('syncBtn').addEventListener('click', () => {
+      const n = state.queue.length;
+      if (!n) return toast('Queue empty');
+      state.queue = [];
+      saveState();
+      toast(`Synced ${n} item(s)`);
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+      a.download = 'ecogrid-gms-audit.json';
+      a.click();
+    });
+
+    renderAll();
+    initModels();
+  </script>
+</body>
+</html>
